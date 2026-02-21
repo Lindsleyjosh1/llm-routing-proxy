@@ -30,7 +30,13 @@ def patch_app_dependencies(monkeypatch):
         }
 
     async def fake_get_cost_summary(hours):
-        return {"period_hours": hours, "by_model": []}
+        return {
+            "period_hours": hours,
+            "total_requests": 0,
+            "total_cost_usd": 0.0,
+            "total_escalations": 0,
+            "by_model": [],
+        }
 
     async def fake_db_init():
         return None
@@ -79,7 +85,13 @@ def test_metrics_allows_correct_proxy_auth(monkeypatch):
         response = client.get("/metrics", headers={"x-proxy-auth": "proxy-token"})
 
     assert response.status_code == 200
-    assert response.json() == {"period_hours": 24, "by_model": []}
+    assert response.json() == {
+        "period_hours": 24,
+        "total_requests": 0,
+        "total_cost_usd": 0.0,
+        "total_escalations": 0,
+        "by_model": [],
+    }
 
 
 def test_startup_fails_closed_without_proxy_token(monkeypatch):
@@ -88,3 +100,32 @@ def test_startup_fails_closed_without_proxy_token(monkeypatch):
     with pytest.raises(RuntimeError, match="PROXY_AUTH_TOKEN is required"):
         with TestClient(main_module.app):
             pass
+
+
+def test_health_ready_returns_503_when_dependencies_not_initialized(monkeypatch):
+    monkeypatch.setattr(main_module, "PROXY_AUTH_TOKEN", "proxy-token")
+    monkeypatch.setattr(main_module, "providers_ready", lambda: False)
+
+    with TestClient(main_module.app) as client:
+        response = client.get("/health/ready")
+
+    assert response.status_code == 503
+    payload = response.json()
+    assert payload["status"] == "not_ready"
+    assert payload["reason"] == "providers_not_initialized"
+
+
+def test_health_ready_returns_200_when_dependencies_initialized(monkeypatch):
+    monkeypatch.setattr(main_module, "PROXY_AUTH_TOKEN", "proxy-token")
+    monkeypatch.setattr(main_module, "providers_ready", lambda: True)
+
+    async def fake_get_db():
+        return object()
+
+    monkeypatch.setattr(main_module.db, "get_db", fake_get_db)
+
+    with TestClient(main_module.app) as client:
+        response = client.get("/health/ready")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"

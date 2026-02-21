@@ -46,6 +46,9 @@ async def test_get_cost_summary_excludes_rows_older_than_window(monkeypatch):
         await conn.commit()
 
         summary = await get_cost_summary(24)
+        assert summary["total_requests"] == 1
+        assert summary["total_cost_usd"] == 0.5
+        assert summary["total_escalations"] == 1
         assert len(summary["by_model"]) == 1
 
         row = summary["by_model"][0]
@@ -67,6 +70,9 @@ async def test_get_cost_summary_returns_empty_by_model_when_no_rows(monkeypatch)
     try:
         summary = await get_cost_summary(24)
         assert summary["period_hours"] == 24
+        assert summary["total_requests"] == 0
+        assert summary["total_cost_usd"] == 0.0
+        assert summary["total_escalations"] == 0
         assert summary["by_model"] == []
     finally:
         await conn.close()

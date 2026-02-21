@@ -33,7 +33,12 @@ class OpenRouterProvider(BaseProvider):
         openrouter_model = resolve_openrouter_model(request_data.model)
         original_model = request_data.model
 
-        logger.info(f"Routing {original_model} -> OpenRouter:{openrouter_model}")
+        logger.info(
+            "OpenRouter call: original_model=%s resolved_model=%s stream=%s",
+            original_model,
+            openrouter_model,
+            stream,
+        )
 
         headers = {
             "Authorization": f"Bearer {key}",

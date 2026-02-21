@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS circuit_breaker_events (
     event_type TEXT NOT NULL,
     error_message TEXT
 );
+
+CREATE INDEX IF NOT EXISTS idx_requests_timestamp
+ON requests(timestamp);
+
+CREATE INDEX IF NOT EXISTS idx_requests_provider_model
+ON requests(provider, model_used);
 """
 
 

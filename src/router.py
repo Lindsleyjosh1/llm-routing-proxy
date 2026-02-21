@@ -39,6 +39,11 @@ def init_providers(anthropic: AnthropicProvider, openrouter: OpenRouterProvider)
     _openrouter = openrouter
 
 
+def providers_ready() -> bool:
+    """Check whether provider instances have been initialized."""
+    return _anthropic is not None and _openrouter is not None
+
+
 def _extract_anthropic_api_key(headers: dict[str, str]) -> str:
     """Resolve client/provider key precedence for Anthropic-bound calls."""
     normalized = {k.lower(): v for k, v in headers.items()}

@@ -64,6 +64,19 @@ async def record_circuit_breaker_event(
 async def get_cost_summary(hours: int = 24) -> dict:
     """Aggregate cost/request stats by provider and model."""
     conn = await db.get_db()
+    window = f"-{hours}"
+
+    totals_cursor = await conn.execute(
+        """SELECT
+               COUNT(*) as total_requests,
+               COALESCE(SUM(estimated_cost_usd), 0.0) as total_cost_usd,
+               COALESCE(SUM(escalated), 0) as total_escalations
+           FROM requests
+           WHERE datetime(timestamp) > datetime('now', ? || ' hours')""",
+        (window,),
+    )
+    totals = await totals_cursor.fetchone()
+
     cursor = await conn.execute(
         """SELECT
                provider,
@@ -78,11 +91,14 @@ async def get_cost_summary(hours: int = 24) -> dict:
            WHERE datetime(timestamp) > datetime('now', ? || ' hours')
            GROUP BY provider, model_used
            ORDER BY total_cost_usd DESC""",
-        (f"-{hours}",),
+        (window,),
     )
     rows = await cursor.fetchall()
     return {
         "period_hours": hours,
+        "total_requests": int(totals["total_requests"]) if totals else 0,
+        "total_cost_usd": round(float(totals["total_cost_usd"]), 6) if totals else 0.0,
+        "total_escalations": int(totals["total_escalations"]) if totals else 0,
         "by_model": [
             {
                 "provider": row["provider"],

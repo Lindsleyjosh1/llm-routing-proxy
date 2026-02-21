@@ -27,6 +27,8 @@ class AnthropicProvider(BaseProvider):
         url = f"{ANTHROPIC.base_url}/v1/messages"
         key = api_key or ANTHROPIC_API_KEY
 
+        logger.info("Anthropic call: model=%s stream=%s", request_data.model, stream)
+
         headers = {
             "x-api-key": key,
             "anthropic-version": ANTHROPIC.api_version or "2023-06-01",

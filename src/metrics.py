@@ -2,11 +2,14 @@
 
 import json
 import logging
+import os
 
 from src import db
 from src.config import estimate_cost
 
 logger = logging.getLogger("proxy.metrics")
+
+METRICS_RETENTION_DAYS = int(os.environ.get("METRICS_RETENTION_DAYS", "30"))
 
 
 async def record_request(
@@ -59,6 +62,20 @@ async def record_circuit_breaker_event(
         (provider, event_type, error_message),
     )
     await conn.commit()
+
+
+async def prune_requests_older_than(days: int) -> int:
+    """Delete request rows older than `days`. Returns count deleted."""
+    conn = await db.get_db()
+    cursor = await conn.execute(
+        "DELETE FROM requests WHERE datetime(timestamp) < datetime('now', ? || ' days')",
+        (f"-{days}",),
+    )
+    await conn.commit()
+    deleted = cursor.rowcount
+    if deleted:
+        logger.info("Pruned %d request rows older than %d days", deleted, days)
+    return deleted
 
 
 async def get_cost_summary(hours: int = 24) -> dict:

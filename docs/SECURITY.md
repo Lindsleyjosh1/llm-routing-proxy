@@ -33,6 +33,27 @@ This separation prevents accidental coupling of gateway auth and provider keys.
 4. Validate auth behavior and provider connectivity.
 5. Revoke old tokens/keys.
 
+## VM Secret-File Permissions
+
+The systemd environment file must be restricted:
+
+```bash
+sudo chmod 600 /etc/llm-routing-proxy/env
+sudo chown llm-proxy:llm-proxy /etc/llm-routing-proxy/env
+```
+
+Only the `llm-proxy` service user (and root) should read this file.
+
+## VM Key Rotation Workflow
+
+1. Generate new token/key values.
+2. Edit `/etc/llm-routing-proxy/env` with the new values.
+3. Restart the service: `sudo systemctl restart llm-routing-proxy`
+4. Validate:
+   - old token rejected (`401`)
+   - new token accepted (`200` on `/metrics`)
+5. Revoke old tokens/keys at the provider.
+
 ## Logging and Sensitive Data
 
 - Logs include `request_id` for traceability.

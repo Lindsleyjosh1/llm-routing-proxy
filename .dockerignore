@@ -1,0 +1,10 @@
+.venv/
+.git/
+__pycache__/
+*.pyc
+.env
+proxy_metrics.db
+tests/
+docs/
+.github/
+.pytest_cache/

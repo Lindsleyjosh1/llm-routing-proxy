@@ -46,11 +46,86 @@ Do not reuse this header/value as provider credentials.
 ## Database and Performance
 
 Metrics data lives in:
-- `proxy_metrics.db`
+- `proxy_metrics.db` (default), configurable via `DB_PATH` env var
+
+SQLite tuning (applied at startup):
+- WAL journal mode for concurrent read/write
+- `synchronous=NORMAL` for write performance
+- `busy_timeout=5000` to avoid lock errors
 
 Indexes created at startup:
 - `idx_requests_timestamp` on `requests(timestamp)`
 - `idx_requests_provider_model` on `requests(provider, model_used)`
+
+## systemd Lifecycle
+
+```bash
+# Start / stop / restart
+sudo systemctl start llm-routing-proxy
+sudo systemctl stop llm-routing-proxy
+sudo systemctl restart llm-routing-proxy
+
+# Check status and recent logs
+sudo systemctl status llm-routing-proxy
+sudo journalctl -u llm-routing-proxy -f
+
+# Disable auto-start on boot
+sudo systemctl disable llm-routing-proxy
+```
+
+Configuration: `/etc/llm-routing-proxy/env`
+
+## Backup and Restore
+
+### Backup
+
+Online-safe backup using SQLite `.backup` command:
+
+```bash
+./scripts/backup-metrics.sh
+```
+
+Environment variables:
+- `METRICS_BACKUP_DIR` — destination directory (default: `/var/backups/llm-routing-proxy`)
+- `METRICS_BACKUP_KEEP_DAYS` — auto-delete backups older than N days (default: `14`)
+
+### Restore
+
+```bash
+sudo systemctl stop llm-routing-proxy
+cp /var/backups/llm-routing-proxy/proxy_metrics_YYYYMMDD_HHMMSS.db /opt/llm-routing-proxy/proxy_metrics.db
+sudo systemctl start llm-routing-proxy
+```
+
+## Retention Pruning
+
+Delete old request rows to keep the database lean:
+
+```bash
+# Manual prune
+python -m src.maintenance prune --days 30
+
+# Via script (for cron)
+./scripts/prune-metrics.sh
+```
+
+Recommended cron schedule:
+```cron
+0 3 * * * /opt/llm-routing-proxy/scripts/prune-metrics.sh
+0 2 * * * /opt/llm-routing-proxy/scripts/backup-metrics.sh
+```
+
+Environment: `METRICS_RETENTION_DAYS` (default: `30`)
+
+## Readiness Checks
+
+Use `/health/ready` for load balancer or orchestrator probes:
+
+```bash
+curl -sf http://127.0.0.1:8000/health/ready
+```
+
+Returns `200` when providers and DB are initialized, `503` otherwise.
 
 ## Key Rotation Checklist
 

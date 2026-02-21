@@ -10,4 +10,14 @@ if [ ! -d ".venv" ]; then
 fi
 
 source .venv/bin/activate
-exec uvicorn src.main:app --host 127.0.0.1 --port 8000 --reload
+
+HOST="${HOST:-127.0.0.1}"
+PORT="${PORT:-8000}"
+
+UVICORN_ARGS=(src.main:app --host "$HOST" --port "$PORT")
+
+if [ "${ENV:-development}" != "production" ]; then
+    UVICORN_ARGS+=(--reload)
+fi
+
+exec uvicorn "${UVICORN_ARGS[@]}"

@@ -1,10 +1,13 @@
 """SQLite connection management via aiosqlite."""
 
+import os
 from pathlib import Path
 
 import aiosqlite
 
-DB_PATH = Path(__file__).resolve().parent.parent / "proxy_metrics.db"
+DB_PATH = Path(
+    os.environ.get("DB_PATH", str(Path(__file__).resolve().parent.parent / "proxy_metrics.db"))
+)
 
 _db: aiosqlite.Connection | None = None
 
@@ -49,6 +52,12 @@ async def init() -> aiosqlite.Connection:
     _db.row_factory = aiosqlite.Row
     await _db.executescript(SCHEMA)
     await _db.commit()
+
+    # WAL mode and tuning PRAGMAs for production durability
+    await _db.execute("PRAGMA journal_mode=WAL")
+    await _db.execute("PRAGMA synchronous=NORMAL")
+    await _db.execute("PRAGMA busy_timeout=5000")
+
     return _db
 
 

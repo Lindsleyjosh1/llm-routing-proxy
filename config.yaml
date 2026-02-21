@@ -1,0 +1,52 @@
+providers:
+  anthropic:
+    base_url: "https://api.anthropic.com"
+    timeout: 300
+    api_version: "2023-06-01"
+  openrouter:
+    base_url: "https://openrouter.ai/api"
+    timeout: 120
+    app_name: "llm-routing-proxy"
+    app_url: "https://github.com/Lindsleyjosh1"
+
+model_routing:
+  # Models that route to OpenRouter for cheap inference
+  cheap_prefixes:
+    - "proxy/haiku"
+    - "proxy/openrouter"
+    - "proxy/cheap"
+  # What OpenRouter model to actually use for cheap requests
+  default_cheap_model: "anthropic/claude-3-haiku"
+  # Fallback model when quality gate fails (direct Anthropic)
+  fallback_model: "claude-sonnet-4-20250514"
+  # Model name mappings: proxy name -> OpenRouter model ID
+  model_map:
+    "proxy/haiku": "anthropic/claude-3-haiku"
+    "proxy/cheap": "anthropic/claude-3-haiku"
+    "proxy/sonnet": "anthropic/claude-sonnet-4-20250514"
+    "proxy/flash": "google/gemini-2.0-flash-001"
+    "proxy/deepseek": "deepseek/deepseek-chat-v3-0324"
+
+quality_gate:
+  enabled: true
+  threshold: 0.5
+
+circuit_breaker:
+  failure_threshold: 5
+  recovery_timeout: 60
+  half_open_max_calls: 2
+
+auth:
+  # PROXY_AUTH_TOKEN is required (fail-closed startup).
+  # Send it via x-proxy-auth on protected endpoints.
+  # Claude Code already sends x-api-key on every request.
+  token_env: "PROXY_AUTH_TOKEN"
+
+pricing:
+  # Cost per 1M tokens in USD
+  "claude-opus-4-20250514": { input: 15.0, output: 75.0 }
+  "claude-sonnet-4-20250514": { input: 3.0, output: 15.0 }
+  "claude-haiku-4-5-20251001": { input: 0.80, output: 4.0 }
+  "anthropic/claude-3-haiku": { input: 0.25, output: 1.25 }
+  "google/gemini-2.0-flash-001": { input: 0.10, output: 0.40 }
+  "deepseek/deepseek-chat-v3-0324": { input: 0.27, output: 1.10 }

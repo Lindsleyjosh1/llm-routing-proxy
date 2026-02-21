@@ -108,6 +108,16 @@ Run pre-deploy guardrails:
 ./scripts/check.sh
 ```
 
+Apply GitHub branch protection (after adding `origin`):
+```bash
+./scripts/set-branch-protection.sh
+```
+
+Install local pre-push guardrails:
+```bash
+./scripts/install-pre-push-hook.sh
+```
+
 ## Deploy Checklist
 
 Before deploy:
@@ -127,3 +137,9 @@ Before deploy:
   - Service automatically falls back to HTTP/1.1 for Anthropic client.
 - Empty metrics:
   - Ensure requests were made within the requested time window.
+
+## Additional Docs
+
+- `docs/OPERATIONS.md`
+- `docs/SECURITY.md`
+- `docs/GITHUB_SETUP.md`

@@ -30,6 +30,48 @@ class _ProviderConfig:
         self.app_url: str | None = data.get("app_url")
 
 
+class _AutoTriageThresholdsConfig:
+    def __init__(self, data: dict[str, Any]):
+        self.low_max: int = int(data.get("low_max", 2))
+        self.medium_max: int = int(data.get("medium_max", 5))
+        if self.medium_max < self.low_max:
+            self.medium_max = self.low_max
+
+
+class _AutoTriageTierMapConfig:
+    def __init__(self, data: dict[str, Any]):
+        self.low: str = data.get("low", "proxy/cheap")
+        self.medium: str = data.get("medium", "proxy/haiku")
+        self.high: str = data.get("high", "proxy/high")
+
+
+class _AutoTriageSignalsConfig:
+    def __init__(self, data: dict[str, Any]):
+        self.message_count: bool = bool(data.get("message_count", True))
+        self.input_size: bool = bool(data.get("input_size", True))
+        self.tool_use: bool = bool(data.get("tool_use", True))
+        self.system_prompt: bool = bool(data.get("system_prompt", True))
+        self.output_constraints: bool = bool(data.get("output_constraints", True))
+        self.image_content: bool = bool(data.get("image_content", True))
+
+
+class _AutoTriageConfig:
+    def __init__(self, data: dict[str, Any]):
+        self.enabled: bool = bool(data.get("enabled", False))
+        self.alias: str = data.get("alias", "proxy/auto")
+        self.thresholds = _AutoTriageThresholdsConfig(data.get("thresholds", {}))
+        self.tier_map = _AutoTriageTierMapConfig(data.get("tier_map", {}))
+        self.profile_ceiling: dict[str, str] = {
+            str(profile).lower(): str(model)
+            for profile, model in data.get("profile_ceiling", {}).items()
+        }
+        self.budget_aware: bool = bool(data.get("budget_aware", False))
+        self.budget_pressure_threshold: float = float(
+            data.get("budget_pressure_threshold", 80)
+        )
+        self.signals = _AutoTriageSignalsConfig(data.get("signals", {}))
+
+
 ANTHROPIC = _ProviderConfig(_raw["providers"]["anthropic"])
 OPENROUTER = _ProviderConfig(_raw["providers"]["openrouter"])
 
@@ -48,6 +90,12 @@ CHEAP_PREFIXES: list[str] = _routing["cheap_prefixes"]
 DEFAULT_CHEAP_MODEL: str = _routing["default_cheap_model"]
 FALLBACK_MODEL: str = _routing["fallback_model"]
 MODEL_MAP: dict[str, str] = _routing.get("model_map", {})
+DIRECT_MODEL_MAP: dict[str, str] = _routing.get("direct_model_map", {})
+
+# --- Auto triage ---
+AUTO_TRIAGE = _AutoTriageConfig(_raw.get("auto_triage", {}))
+AUTO_TRIAGE_ENABLED: bool = AUTO_TRIAGE.enabled
+AUTO_TRIAGE_ALIAS: str = AUTO_TRIAGE.alias
 
 # --- Quality gate ---
 _qg = _raw["quality_gate"]
@@ -67,6 +115,11 @@ PRICING: dict[str, dict[str, float]] = _raw.get("pricing", {})
 def resolve_openrouter_model(proxy_model: str) -> str:
     """Map a proxy/ model name to an OpenRouter model ID."""
     return MODEL_MAP.get(proxy_model, DEFAULT_CHEAP_MODEL)
+
+
+def resolve_direct_model(model: str) -> str:
+    """Map direct-route aliases (for example proxy/high) to Anthropic model IDs."""
+    return DIRECT_MODEL_MAP.get(model, model)
 
 
 def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:

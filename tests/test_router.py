@@ -36,7 +36,16 @@ class DummyAnthropic:
 
 
 class DummyOpenRouter:
+    def __init__(self):
+        self.calls: list[dict[str, Any]] = []
+
     async def call(self, request_data: ChatRequest, *, stream: bool = False):
+        self.calls.append(
+            {
+                "model": request_data.model,
+                "stream": stream,
+            }
+        )
         if stream:
             return _make_anthropic_stream()
         return {
@@ -235,3 +244,143 @@ async def test_escalated_stream_records_fallback_metrics_after_stream_consumed(m
     assert fallback_record["model_requested"] == "proxy/haiku"
     assert fallback_record["input_tokens"] == 11
     assert fallback_record["output_tokens"] == 7
+
+
+@pytest.mark.asyncio
+async def test_auto_triage_low_routes_to_cheap_and_records_triage_metadata(monkeypatch):
+    records = []
+    anthropic = DummyAnthropic()
+    openrouter = DummyOpenRouter()
+    router.init_providers(anthropic, openrouter)
+
+    async def fake_record_request(**kwargs):
+        records.append(kwargs)
+
+    monkeypatch.setattr(router, "record_request", fake_record_request)
+    monkeypatch.setattr(router, "OPENROUTER_API_KEY", "or-key")
+    monkeypatch.setattr(router, "QUALITY_GATE_ENABLED", False)
+
+    req = ChatRequest(
+        model="proxy/auto",
+        messages=[{"role": "user", "content": "hello"}],
+        stream=False,
+    )
+    response = await router.route_inference(req, {"x-api-key": "provider-key"})
+
+    assert isinstance(response, dict)
+    assert openrouter.calls
+    assert openrouter.calls[0]["model"] == "proxy/cheap"
+    assert records[0]["model_requested"] == "proxy/auto"
+    assert records[0]["provider"] == "openrouter"
+    assert records[0]["triage_complexity"] == "low"
+    assert records[0]["triage_model_selected"] == "proxy/cheap"
+    assert records[0]["triage_capped"] is False
+
+
+@pytest.mark.asyncio
+async def test_auto_triage_high_routes_direct_via_high_alias(monkeypatch):
+    records = []
+    anthropic = DummyAnthropic()
+    openrouter = DummyOpenRouter()
+    router.init_providers(anthropic, openrouter)
+
+    async def fake_record_request(**kwargs):
+        records.append(kwargs)
+
+    monkeypatch.setattr(router, "record_request", fake_record_request)
+    monkeypatch.setattr(router, "OPENROUTER_API_KEY", "or-key")
+    monkeypatch.setattr(router, "QUALITY_GATE_ENABLED", False)
+
+    req = ChatRequest(
+        model="proxy/auto",
+        messages=[{"role": "user", "content": "please summarize"}],
+        system="X" * 1200,
+        tools=[
+            {
+                "name": "tool_a",
+                "input_schema": {"type": "object", "properties": {"a": {"type": "string"}}},
+            },
+            {
+                "name": "tool_b",
+                "input_schema": {"type": "object", "properties": {"b": {"type": "string"}}},
+            },
+            {
+                "name": "tool_c",
+                "input_schema": {"type": "object", "properties": {"c": {"type": "string"}}},
+            },
+        ],
+        stop_sequences=["END"],
+        temperature=0.0,
+        stream=False,
+    )
+    response = await router.route_inference(
+        req,
+        {
+            "x-api-key": "provider-key",
+            "x-profile": "lead",
+        },
+    )
+
+    assert isinstance(response, dict)
+    assert anthropic.calls
+    assert anthropic.calls[0]["model"] == router.FALLBACK_MODEL
+    assert not openrouter.calls
+    assert records[0]["model_requested"] == "proxy/auto"
+    assert records[0]["provider"] == "anthropic"
+    assert records[0]["triage_complexity"] == "high"
+    assert records[0]["triage_model_selected"] == "proxy/high"
+    assert records[0]["triage_capped"] is False
+
+
+@pytest.mark.asyncio
+async def test_auto_triage_respects_staff_profile_ceiling(monkeypatch):
+    records = []
+    anthropic = DummyAnthropic()
+    openrouter = DummyOpenRouter()
+    router.init_providers(anthropic, openrouter)
+
+    async def fake_record_request(**kwargs):
+        records.append(kwargs)
+
+    monkeypatch.setattr(router, "record_request", fake_record_request)
+    monkeypatch.setattr(router, "OPENROUTER_API_KEY", "or-key")
+    monkeypatch.setattr(router, "QUALITY_GATE_ENABLED", False)
+
+    req = ChatRequest(
+        model="proxy/auto",
+        messages=[{"role": "user", "content": "please summarize"}],
+        system="X" * 1200,
+        tools=[
+            {
+                "name": "tool_a",
+                "input_schema": {"type": "object", "properties": {"a": {"type": "string"}}},
+            },
+            {
+                "name": "tool_b",
+                "input_schema": {"type": "object", "properties": {"b": {"type": "string"}}},
+            },
+            {
+                "name": "tool_c",
+                "input_schema": {"type": "object", "properties": {"c": {"type": "string"}}},
+            },
+        ],
+        stop_sequences=["END"],
+        temperature=0.0,
+        stream=False,
+    )
+    response = await router.route_inference(
+        req,
+        {
+            "x-api-key": "provider-key",
+            "x-profile": "staff",
+        },
+    )
+
+    assert isinstance(response, dict)
+    assert openrouter.calls
+    assert openrouter.calls[0]["model"] == "proxy/haiku"
+    assert records[0]["model_requested"] == "proxy/auto"
+    assert records[0]["provider"] == "openrouter"
+    assert records[0]["triage_model_selected"] == "proxy/haiku"
+    assert records[0]["triage_capped"] is True
+    assert records[0]["triage_capped_reason"] == "staff_profile_ceiling"

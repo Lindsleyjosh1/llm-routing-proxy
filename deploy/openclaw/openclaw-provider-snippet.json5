@@ -1,0 +1,70 @@
+{
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "highland-proxy": {
+        "baseUrl": "http://127.0.0.1:8000",
+        "api": "anthropic-messages",
+        "apiKey": "${ANTHROPIC_API_KEY}",
+        "authHeader": true,
+        "headers": {
+          "x-proxy-auth": "${PROXY_AUTH_TOKEN}"
+        },
+        "models": [
+          {
+            "id": "proxy/auto",
+            "name": "Highland Proxy (Auto Triage)",
+            "reasoning": true,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 8192
+          },
+          {
+            "id": "proxy/haiku",
+            "name": "Highland Proxy (Cheap Route)",
+            "reasoning": false,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 8192
+          },
+          {
+            "id": "claude-sonnet-4-20250514",
+            "name": "Highland Proxy (Direct Sonnet)",
+            "reasoning": true,
+            "input": ["text"],
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0
+            },
+            "contextWindow": 200000,
+            "maxTokens": 8192
+          }
+        ]
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "highland-proxy/proxy/auto",
+        "fallbacks": [
+          "highland-proxy/claude-sonnet-4-20250514"
+        ]
+      }
+    }
+  }
+}

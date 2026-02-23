@@ -15,17 +15,56 @@ model_routing:
     - "proxy/haiku"
     - "proxy/openrouter"
     - "proxy/cheap"
+    - "proxy/fast"
   # What OpenRouter model to actually use for cheap requests
   default_cheap_model: "anthropic/claude-3-haiku"
   # Fallback model when quality gate fails (direct Anthropic)
   fallback_model: "claude-sonnet-4-20250514"
+  # Direct alias mappings: proxy name -> Anthropic model ID
+  direct_model_map:
+    "proxy/high": "claude-sonnet-4-20250514"
   # Model name mappings: proxy name -> OpenRouter model ID
   model_map:
     "proxy/haiku": "anthropic/claude-3-haiku"
     "proxy/cheap": "anthropic/claude-3-haiku"
+    "proxy/fast": "google/gemini-2.0-flash-001"
     "proxy/sonnet": "anthropic/claude-sonnet-4-20250514"
     "proxy/flash": "google/gemini-2.0-flash-001"
     "proxy/deepseek": "deepseek/deepseek-chat-v3-0324"
+
+auto_triage:
+  enabled: true
+  alias: "proxy/auto"
+
+  # Complexity score -> model tier mapping
+  thresholds:
+    low_max: 2
+    medium_max: 5
+
+  # Which model tier each complexity level maps to
+  tier_map:
+    low: "proxy/cheap"
+    medium: "proxy/haiku"
+    high: "proxy/high"
+
+  # Per-profile ceiling (policy-aware cap)
+  profile_ceiling:
+    staff: "proxy/haiku"
+    lead: "proxy/high"
+    admin: "proxy/high"
+
+  # Optional: bias one tier down when budget spend is high
+  budget_aware: true
+  budget_pressure_threshold: 80
+
+  # Feature flags for individual scoring signals
+  signals:
+    message_count: true
+    input_size: true
+    tool_use: true
+    system_prompt: true
+    output_constraints: true
+    image_content: true
 
 quality_gate:
   enabled: true

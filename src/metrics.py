@@ -2,11 +2,14 @@
 
 import json
 import logging
+import os
 
 from src import db
 from src.config import estimate_cost
 
 logger = logging.getLogger("proxy.metrics")
+
+METRICS_RETENTION_DAYS = int(os.environ.get("METRICS_RETENTION_DAYS", "30"))
 
 
 async def record_request(
@@ -22,6 +25,12 @@ async def record_request(
     escalated: bool = False,
     error: str | None = None,
     stop_reason: str | None = None,
+    triage_score: int | None = None,
+    triage_complexity: str | None = None,
+    triage_signals: list[str] | None = None,
+    triage_model_selected: str | None = None,
+    triage_capped: bool | None = None,
+    triage_capped_reason: str | None = None,
 ) -> None:
     """Insert a completed request record."""
     cost = estimate_cost(model_used, input_tokens, output_tokens)
@@ -30,8 +39,9 @@ async def record_request(
         """INSERT INTO requests
            (model_requested, model_used, provider, input_tokens, output_tokens,
             estimated_cost_usd, latency_ms, quality_score, quality_issues,
-            escalated, error, stop_reason)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            escalated, error, stop_reason, triage_score, triage_complexity,
+            triage_signals, triage_model_selected, triage_capped, triage_capped_reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             model_requested,
             model_used,
@@ -45,6 +55,12 @@ async def record_request(
             1 if escalated else 0,
             error,
             stop_reason,
+            triage_score,
+            triage_complexity,
+            json.dumps(triage_signals) if triage_signals else None,
+            triage_model_selected,
+            None if triage_capped is None else (1 if triage_capped else 0),
+            triage_capped_reason,
         ),
     )
     await conn.commit()
@@ -59,6 +75,20 @@ async def record_circuit_breaker_event(
         (provider, event_type, error_message),
     )
     await conn.commit()
+
+
+async def prune_requests_older_than(days: int) -> int:
+    """Delete request rows older than `days`. Returns count deleted."""
+    conn = await db.get_db()
+    cursor = await conn.execute(
+        "DELETE FROM requests WHERE datetime(timestamp) < datetime('now', ? || ' days')",
+        (f"-{days}",),
+    )
+    await conn.commit()
+    deleted = cursor.rowcount
+    if deleted:
+        logger.info("Pruned %d request rows older than %d days", deleted, days)
+    return deleted
 
 
 async def get_cost_summary(hours: int = 24) -> dict:

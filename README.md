@@ -118,6 +118,53 @@ Install local pre-push guardrails:
 ./scripts/install-pre-push-hook.sh
 ```
 
+## VM Deploy (systemd)
+
+1. Clone to `/opt/llm-routing-proxy` and create the venv:
+```bash
+cd /opt/llm-routing-proxy
+python3 -m venv .venv
+.venv/bin/pip install .
+```
+
+2. Install the systemd service:
+```bash
+sudo ./scripts/install-systemd-service.sh
+```
+
+3. Edit secrets:
+```bash
+sudo vim /etc/llm-routing-proxy/env
+```
+
+4. Start:
+```bash
+sudo systemctl start llm-routing-proxy
+curl http://127.0.0.1:8000/health
+```
+
+5. Schedule maintenance cron jobs:
+```cron
+# Prune old metrics daily at 3 AM
+0 3 * * * /opt/llm-routing-proxy/scripts/prune-metrics.sh
+# Backup database daily at 2 AM
+0 2 * * * /opt/llm-routing-proxy/scripts/backup-metrics.sh
+```
+
+## Docker Deploy
+
+Build and run:
+```bash
+docker compose up -d
+curl http://localhost:8000/health
+```
+
+Or build manually:
+```bash
+docker build -t llm-routing-proxy .
+docker run -p 8000:8000 --env-file .env llm-routing-proxy
+```
+
 ## Deploy Checklist
 
 Before deploy:

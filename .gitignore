@@ -7,5 +7,7 @@ venv/
 dist/
 build/
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 .pytest_cache/
